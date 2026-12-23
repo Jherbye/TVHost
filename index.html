@@ -48,7 +48,7 @@ body{display:flex;flex-direction:column;justify-content:center}
  #info{top:18px}
 }
 </style>
-<div id="home"><h1>Couch Arcade</h1><button id="hostBtn">Use this phone for the TV</button><div>Everyone else scans the QR code on the TV</div><div id="note"></div></div>
+<div id="home"><h1>Couch Arcade</h1><button id="hostBtn">Use this phone for the TV</button><div>Everyone else scans the QR code on the TV</div><div id="note"></div><small>Version 4</small></div>
 <div id="pad" hidden><div id="zone"></div><div id="stick"><div id="knob"></div></div><div id="swipe" hidden></div><div id="zone2" hidden></div><div id="stick2" hidden><span id="hint2">AIM + FIRE</span><div id="knob2"></div></div><div id="info">Connecting…</div><button id="act">GO</button><div id="meter"><i></i></div><button id="menu">Hold for menu</button></div>
 <canvas id="c" width="1920" height="1080" hidden></canvas>
 <div id="qr" hidden></div>
@@ -159,6 +159,9 @@ const HH=(()=>{let W,ren,sc,ghost,door,books=[],mates={},cams={},ui={},msg,round
   drone.forEach((o,i)=>o.frequency.value=48+i*3.5+Math.max(0,10-d)*4)}
  return{render,close,solid}})();
 
+function showError(e){let d=$('err');if(!d){d=document.createElement('div');d.id='err';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:30;background:#900;padding:8px;font-size:16px';document.body.append(d)}d.textContent='Game error (version 4): '+(e&&e.message||e)}
+addEventListener('error',e=>showError(e.error||e.message));
+
 /* ---------- controller ---------- */
 if(room){
  $('home').hidden=true;$('pad').hidden=false;
@@ -252,7 +255,7 @@ $('hostBtn').onclick=()=>{
   c.on('close',()=>{if(p&&p.c===c&&P[p.i]===p){saved[uid]=p;delete P[p.i]}})});
  setInterval(()=>all().forEach(p=>p.c.open&&p.c.send({i:p.i,host:p==all()[0],game:mode<0?'':GAMES[mode][0],mic:mode==23,twin:mode==0?1:mode==25?2:mode==31?3:0,swipe:[24,27,30].includes(mode),turn:mode==26&&G.turn==p.i,label:mode<0?(p.i==boss?'CHOOSE':'WAIT'):['FIRE','BOOST','BOOST','WEB','RUN','DASH','DASH','DASH','DASH','DASH','DASH','DASH','DASH','DASH','DASH','FIRE','DASH','HOP','DROP','THROW','JUMP','BOOST','DASH','MIC','THROW','STRIKE','FLIP','HIT','HIT!','SPIKE','SHOOT','PLAY'][mode],meter:mode<0?1:mode==0?1-Math.max(0,p.cool)/.55:p.boost})),100);
  let last=performance.now();
- requestAnimationFrame(function loop(t){const dt=Math.max(0,Math.min((t-last)/1000,.05));last=t;T+=dt;step(dt);draw();requestAnimationFrame(loop)});
+ requestAnimationFrame(function loop(t){const dt=Math.max(0,Math.min((t-last)/1000,.05));last=t;T+=dt;requestAnimationFrame(loop);try{step(dt);draw()}catch(e){showError(e)}});
 };
 
 let WALLS=[],bg='',K=[0,0,.55],WW=1280,WH=720;
