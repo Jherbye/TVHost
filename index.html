@@ -48,7 +48,7 @@ body{display:flex;flex-direction:column;justify-content:center}
  #info{top:18px}
 }
 </style>
-<div id="home"><h1>Couch Arcade</h1><button id="hostBtn">Use this phone for the TV</button><div>Everyone else scans the QR code on the TV</div><div id="note"></div><small>Version 4</small></div>
+<div id="home"><h1>Couch Arcade</h1><button id="hostBtn">Use this phone for the TV</button><div>Everyone else scans the QR code on the TV</div><div id="note"></div><small>Version 5</small></div>
 <div id="pad" hidden><div id="zone"></div><div id="stick"><div id="knob"></div></div><div id="swipe" hidden></div><div id="zone2" hidden></div><div id="stick2" hidden><span id="hint2">AIM + FIRE</span><div id="knob2"></div></div><div id="info">Connecting…</div><button id="act">GO</button><div id="meter"><i></i></div><button id="menu">Hold for menu</button></div>
 <canvas id="c" width="1920" height="1080" hidden></canvas>
 <div id="qr" hidden></div>
@@ -94,7 +94,7 @@ function hollow(dt){const h=HZ,gh=h.g,l=all().filter(p=>!p.out);h.t+=dt;
  if(l.length&&!up.length){end('She took everyone');l.forEach(p=>p.scared=1)}
  else if(got==8&&up.length==l.length&&l.length&&l.every(p=>Math.hypot(p.hx-mid(15),p.hz-mid(15))<3.5))end('You escaped together!')}
 /* ---------- Hollow House (3D split screen on the TV) ---------- */
-const HH=(()=>{let W,ren,sc,ghost,door,books=[],mates={},cams={},ui={},msg,round=-1,got=0,beat=0,scare=15,last=0,drone;
+const HH=(()=>{let W,ren,sc,ghost,door,books=[],mates={},cams={},ui={},msg,round=-1,got=0,q=.5,prev=0,frames=0,mark=0,info,lamp,aim,beat=0,scare=15,last=0,drone;
  const T3=()=>window.THREE;
  function tone(f,f2,d,v,type='sawtooth'){if(!AC)return;const o=AC.createOscillator(),a=AC.createGain(),t=AC.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f2,t+d);a.gain.setValueAtTime(v,t);a.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(a).connect(AC.destination);o.start(t);o.stop(t+d)}
  function hiss(d,v,f){if(!AC)return;const b=AC.createBuffer(1,AC.sampleRate*d,AC.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);const s=AC.createBufferSource(),q=AC.createBiquadFilter(),a=AC.createGain();s.buffer=b;q.type='bandpass';q.frequency.value=f;a.gain.value=v;s.connect(q).connect(a).connect(AC.destination);s.start()}
@@ -105,14 +105,14 @@ const HH=(()=>{let W,ren,sc,ghost,door,books=[],mates={},cams={},ui={},msg,round
   g.fillStyle='#d8d0b0';for(let x=150;x<260;x+=22){g.fillRect(x,385,12,34);g.fillRect(x+6,545,11,28)}}
  function tex(base,n,draw){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,256,256);for(let i=0;i<n;i++){g.fillStyle=`rgba(0,0,0,${Math.random()*.25})`;g.fillRect(Math.random()*256,Math.random()*256,2+Math.random()*9,2+Math.random()*30)}draw?.(g);const t=new (T3().CanvasTexture)(c);t.wrapS=t.wrapT=1000;return t}
  function mesh(geo,col,o={},parent=sc){const m=new (T3().Mesh)(geo,new (T3().MeshLambertMaterial)({color:col,...o}));parent.add(m);return m}
- function build(){const T=T3();sc=new T.Scene();sc.background=new T.Color(0);sc.fog=new T.FogExp2(0,.11);
-  sc.add(new T.AmbientLight(0x334466,.25));
+ function build(){const T=T3();sc=new T.Scene();sc.background=new T.Color(0);sc.fog=new T.FogExp2(0,.095);
+  sc.add(new T.AmbientLight(0x8890b0,.6));lamp=new T.SpotLight(0xfff0cc,1.6,22,.6,.6,1);aim=new T.Object3D();lamp.target=aim;sc.add(lamp,aim);
   const wall=tex('#4a4038',900,g=>{g.fillStyle='#2a1c16';g.fillRect(0,190,256,66);for(let x=0;x<256;x+=32){g.fillRect(x,0,3,190)}g.fillStyle='rgba(70,0,0,.6)';g.fillRect(150,60,5,90);g.beginPath();g.arc(152,60,20,0,7);g.fill()}),floor=tex('#33241a',700,g=>{g.fillStyle='#110b07';for(let x=0;x<256;x+=42)g.fillRect(x,0,3,256)});
   floor.repeat.set(17,17);const span=17*3;
-  mesh(new T.PlaneGeometry(span,span),0xffffff,{map:floor}).rotation.x=-Math.PI/2;sc.children.at(-1).position.set(span/2,0,span/2);
+  mesh(new T.PlaneGeometry(span,span,34,34),0xffffff,{map:floor}).rotation.x=-Math.PI/2;sc.children.at(-1).position.set(span/2,0,span/2);
   const ceil=mesh(new T.PlaneGeometry(span,span),0x151210);ceil.rotation.x=Math.PI/2;ceil.position.set(span/2,3.2,span/2);
-  const box=new T.BoxGeometry(3,3.2,3),mat=new T.MeshLambertMaterial({map:wall});
-  for(let y=0;y<17;y++)for(let x=0;x<17;x++)if(HZ.str[y*17+x]=='1'){const b=new T.Mesh(box,mat);b.position.set(mid(x),1.6,mid(y));sc.add(b)}else if((x*7+y*3)%11==0){const c=new T.Group();sc.add(c);c.position.set(mid(x)+1,0,mid(y)+1);mesh(new T.CylinderGeometry(.05,.05,.3),0xd8cfae,{},c).position.y=.15;mesh(new T.SphereGeometry(.05),0xffaa33,{emissive:0xff7711},c).position.y=.36}
+  const box=new T.BoxGeometry(3,3.2,3,4,4,4),walls=new T.InstancedMesh(box,new T.MeshLambertMaterial({map:wall}),289),at=new T.Matrix4();let nw=0;walls.frustumCulled=false;sc.add(walls);
+  for(let y=0;y<17;y++)for(let x=0;x<17;x++)if(HZ.str[y*17+x]=='1'){at.makeTranslation(mid(x),1.6,mid(y));walls.setMatrixAt(nw++,at)}else if((x*7+y*3)%11==0){const c=new T.Group();sc.add(c);c.position.set(mid(x)+1,0,mid(y)+1);mesh(new T.CylinderGeometry(.05,.05,.3),0xd8cfae,{},c).position.y=.15;mesh(new T.SphereGeometry(.05),0xffaa33,{emissive:0xff7711},c).position.y=.36}walls.count=nw;
   books=HZ.books.map(([x,z])=>{const b=new T.Group();mesh(new T.BoxGeometry(.5,.12,.38),0x6b0f12,{emissive:0x330404},b);mesh(new T.BoxGeometry(.46,.09,.4),0xe8dcb5,{emissive:0x555030},b).position.x=.03;mesh(new T.TorusGeometry(.09,.02,6,16),0xd4a017,{emissive:0x664400},b).rotation.x=Math.PI/2;b.children[2].position.y=.07;b.position.set(x,1,z);sc.add(b);return b});
   ghost=new T.Group();sc.add(ghost);const skin=0xcfc8b8;
   mesh(new T.CylinderGeometry(.16,.6,1.6,14,1,true),0x5d5a52,{side:2},ghost).position.y=.95;
@@ -123,13 +123,13 @@ const HH=(()=>{let W,ren,sc,ghost,door,books=[],mates={},cams={},ui={},msg,round
   door=mesh(new T.BoxGeometry(1.6,2.6,.2),0x222222);door.position.set(mid(15),1.3,mid(15)+1.35);mates={};cams={}}
  function mate(i){const g=new (T3().Group)(),c=parseInt(COL[i].slice(1),16);sc.add(g);mesh(new (T3().CylinderGeometry)(.25,.3,1.1,10),c,{emissive:c,emissiveIntensity:.25},g).position.y=.75;mesh(new (T3().SphereGeometry)(.22),0xe0b090,{emissive:0x221108},g).position.y=1.52;mesh(new (T3().BoxGeometry)(.1,.1,.35),0xffffaa,{emissive:0x888844},g).position.set(.3,1,-.2);return mates[i]=g}
  const solid=(x,z)=>[[-.35,-.35],[.35,-.35],[-.35,.35],[.35,.35]].some(([a,b])=>HZ.str[cellOf(z+b)*17+cellOf(x+a)]!='0');
- function view(i){const T=T3(),cam=new T.PerspectiveCamera(72,1,.05,60);cam.rotation.order='YXZ';const l=new T.SpotLight(0xfff0cc,1.7,22,.55,.6,1);l.target.position.set(0,0,-1);cam.add(l,l.target);sc.add(cam);return cams[i]=cam}
+ function view(i){const T=T3(),cam=new T.PerspectiveCamera(72,1,.05,60);cam.rotation.order='YXZ';return cams[i]=cam}
  function panel(i){const d=document.createElement('div');d.style.cssText='position:absolute;overflow:hidden;border:2px solid '+COL[i];
   d.innerHTML='<div style="position:absolute;top:8px;width:100%;text-align:center;color:'+COL[i]+'"></div><div style="position:absolute;bottom:10%;width:100%;text-align:center;color:#e8e0c8"></div><canvas width="400" height="700" hidden style="position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:cover"></canvas>';
   W.append(d);const[hud,note,face]=d.children;drawFace(face);return ui[i]={d,hud,note,face}}
  function open(){W=document.createElement('div');W.style.cssText='position:fixed;inset:0;background:#000;z-index:5';document.body.append(W);
-  ren=new (T3().WebGLRenderer)({antialias:true});ren.setPixelRatio(1);ren.domElement.style.cssText='position:absolute;inset:0;max-width:none;max-height:none';W.append(ren.domElement);
-  msg=document.createElement('div');msg.style.cssText='position:absolute;top:45%;width:100%;text-align:center;font-size:48px;z-index:2;text-shadow:0 0 12px #000';W.append(msg);
+  ren=new (T3().WebGLRenderer)({antialias:false,powerPreference:'high-performance'});ren.setPixelRatio(1);ren.domElement.style.cssText='position:absolute;inset:0;max-width:none;max-height:none;width:100%;height:100%';W.append(ren.domElement);
+  msg=document.createElement('div');msg.style.cssText='position:absolute;top:45%;width:100%;text-align:center;font-size:48px;z-index:2;text-shadow:0 0 12px #000';W.append(msg);info=document.createElement('div');info.style.cssText='position:absolute;right:8px;bottom:6px;font-size:14px;color:#777;z-index:3';W.append(info);
   drone=[48,51.5].map(f=>{const o=AC.createOscillator(),a=AC.createGain();o.type='sawtooth';o.frequency.value=f;a.gain.value=.04;o.connect(a).connect(AC.destination);o.start();return o})}
  function close(){if(!W)return;W.remove();ren.dispose();ren.forceContextLoss();drone.forEach(o=>o.stop());W=null;round=-1;ui={}}
  function jumpscare(i){const f=ui[i]?.face;if(!f)return;f.hidden=false;scream();let n=0;const t=setInterval(()=>{f.style.transform=`scale(${1+n*.05}) translate(${Math.random()*30-15}px,${Math.random()*30-15}px)`;if(++n>24){clearInterval(t);f.hidden=true}},50)}
@@ -138,7 +138,8 @@ const HH=(()=>{let W,ren,sc,ghost,door,books=[],mates={},cams={},ui={},msg,round
   if(round!=HZ.r){round=HZ.r;got=0;Object.values(ui).forEach(u=>u.d.remove());ui={};build();W.append(msg)}
   const l=all().filter(p=>!p.out),n=HZ.books.filter(b=>b[2]).length,h=HZ.g,on=h.wait<=0,w=innerWidth,H=innerHeight,cols=l.length>1?2:1,rows=l.length>2?2:1,vw=w/cols|0,vh=H/rows|0;
   if(n>got){[523,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,f*.9,.6,.15,'triangle'),i*90));if(n==8)tone(100,400,2,.3)}got=n;
-  if(ren.domElement.width!=w||ren.domElement.height!=H)ren.setSize(w,H);
+  const real=t-prev;prev=t;frames++;if(t-mark>2000){const f=frames*1000/(t-mark);mark=t;frames=0;info.textContent='Version 5 · '+f.toFixed(0)+' fps';if(f<22&&q>.25)q=Math.max(.25,q*.75)}
+  const rw=w*q|0,rh=H*q|0;if(ren.domElement.width!=rw||ren.domElement.height!=rh)ren.setSize(rw,rh,false);
   books.forEach((b,i)=>{b.visible=!HZ.books[i][2];b.rotation.y=t/700;b.position.y=1+Math.sin(t/400+i)*.1});
   ghost.visible=on;ghost.position.set(h.x,Math.sin(t/300)*.08,h.z);ghost.rotation.z=h.mode?Math.sin(t/25)*.08:Math.sin(t/900)*.05;
   door.material.color.set(n==8?0x22ff66:0x1a1210);door.material.emissive.set(n==8?0x118833:0);
@@ -147,7 +148,7 @@ const HH=(()=>{let W,ren,sc,ghost,door,books=[],mates={},cams={},ui={},msg,round
   ren.setScissorTest(false);ren.clear();ren.setScissorTest(true);
   l.forEach((p,k)=>{const x=k%cols*vw,y=(k/cols|0)*vh,c=cams[p.i],u=ui[p.i]||panel(p.i);
    c.aspect=vw/vh;c.updateProjectionMatrix();mates[p.i].visible=false;ghost.rotation.y=Math.atan2(p.hx-h.x,p.hz-h.z);
-   ren.setViewport(x,H-y-vh,vw,vh);ren.setScissor(x,H-y-vh,vw,vh);ren.render(sc,c);mates[p.i].visible=true;
+   lamp.position.copy(c.position);aim.position.set(p.hx-Math.sin(p.hy),c.position.y-.1,p.hz-Math.cos(p.hy));ren.setViewport(x*q,(H-y-vh)*q,vw*q,vh*q);ren.setScissor(x*q,(H-y-vh)*q,vw*q,vh*q);ren.render(sc,c);mates[p.i].visible=true;
    Object.assign(u.d.style,{left:x+'px',top:y+'px',width:vw+'px',height:vh+'px'});
    u.hud.textContent=NAME[p.i]+' · Books '+n+' / 8';
    u.note.textContent=p.down?(p.rev?'A friend is reviving you…':'Down! A friend must stand next to you.'):n==8?'Everyone to the green door!':l.some(q=>q.down)?'A friend is down. Go to them.':'';
@@ -159,7 +160,7 @@ const HH=(()=>{let W,ren,sc,ghost,door,books=[],mates={},cams={},ui={},msg,round
   drone.forEach((o,i)=>o.frequency.value=48+i*3.5+Math.max(0,10-d)*4)}
  return{render,close,solid}})();
 
-function showError(e){let d=$('err');if(!d){d=document.createElement('div');d.id='err';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:30;background:#900;padding:8px;font-size:16px';document.body.append(d)}d.textContent='Game error (version 4): '+(e&&e.message||e)}
+function showError(e){let d=$('err');if(!d){d=document.createElement('div');d.id='err';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:30;background:#900;padding:8px;font-size:16px';document.body.append(d)}d.textContent='Game error (version 5): '+(e&&e.message||e)}
 addEventListener('error',e=>showError(e.error||e.message));
 
 /* ---------- controller ---------- */
@@ -255,7 +256,7 @@ $('hostBtn').onclick=()=>{
   c.on('close',()=>{if(p&&p.c===c&&P[p.i]===p){saved[uid]=p;delete P[p.i]}})});
  setInterval(()=>all().forEach(p=>p.c.open&&p.c.send({i:p.i,host:p==all()[0],game:mode<0?'':GAMES[mode][0],mic:mode==23,twin:mode==0?1:mode==25?2:mode==31?3:0,swipe:[24,27,30].includes(mode),turn:mode==26&&G.turn==p.i,label:mode<0?(p.i==boss?'CHOOSE':'WAIT'):['FIRE','BOOST','BOOST','WEB','RUN','DASH','DASH','DASH','DASH','DASH','DASH','DASH','DASH','DASH','DASH','FIRE','DASH','HOP','DROP','THROW','JUMP','BOOST','DASH','MIC','THROW','STRIKE','FLIP','HIT','HIT!','SPIKE','SHOOT','PLAY'][mode],meter:mode<0?1:mode==0?1-Math.max(0,p.cool)/.55:p.boost})),100);
  let last=performance.now();
- requestAnimationFrame(function loop(t){const dt=Math.max(0,Math.min((t-last)/1000,.05));last=t;T+=dt;requestAnimationFrame(loop);try{step(dt);draw()}catch(e){showError(e)}});
+ requestAnimationFrame(function loop(t){let el=Math.max(0,Math.min((t-last)/1000,mode==31?.5:.05));last=t;T+=el;requestAnimationFrame(loop);try{do{const dt=Math.min(el,.05);step(dt);el-=dt}while(el>0);draw()}catch(e){showError(e)}});
 };
 
 let WALLS=[],bg='',K=[0,0,.55],WW=1280,WH=720;
