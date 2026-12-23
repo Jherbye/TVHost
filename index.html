@@ -1,0 +1,157 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Couch Arcade</title>
+<style>
+html,body{margin:0;height:100%;background:#14213d;color:#fff;font:700 18px system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none}
+canvas{display:block;margin:auto;max-width:100vw;max-height:100vh}
+#home,#pad{height:100%;display:flex;align-items:center;justify-content:center;gap:24px;flex-direction:column}
+button{font:inherit;font-size:24px;padding:18px 32px;border:0;border-radius:12px;background:#fca311;color:#14213d}
+#qr{position:fixed;right:12px;bottom:12px;background:#fff;padding:8px;text-align:center;color:#14213d}
+#pad{flex-direction:row;justify-content:space-around}
+#stick{width:200px;height:200px;border-radius:50%;background:#0006;position:relative}
+#knob{width:80px;height:80px;border-radius:50%;background:#fff;position:absolute;left:60px;top:60px;pointer-events:none}
+#act{width:150px;height:150px;border-radius:50%;font-size:28px}
+#info{position:fixed;top:12px;width:100%;text-align:center}
+[hidden]{display:none!important}
+</style>
+<div id="home"><h1>Couch Arcade</h1><button id="hostBtn">Use this phone for the TV</button><div>Controllers: scan the QR code on the TV</div></div>
+<div id="pad" hidden><div id="info">Connecting…</div><div id="stick"><div id="knob"></div></div><button id="act">GO</button></div>
+<canvas id="c" width="1280" height="720" hidden></canvas>
+<div id="qr" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),PRE='couch-arcade-';
+const room=new URLSearchParams(location.search).get('room');
+const COL=['#ff595e','#8ac926','#4cc9f0','#ffca3a'],NAMES=['Tank Battle','Kart Race','Snake Arena'];
+const W=1280,H=720,TAU=Math.PI*2;
+const awake=()=>navigator.wakeLock?.request('screen').catch(()=>{});
+const full=()=>document.documentElement.requestFullscreen?.().catch(()=>{});
+
+/* Controller */
+if(room){
+ $('home').hidden=true;$('pad').hidden=false;
+ let x=0,y=0,a=0,conn,sid=null;
+ const peer=new Peer();
+ const join=()=>{conn=peer.connect(PRE+room);
+  conn.on('data',d=>{$('info').textContent=d.full?'Game is full':'You are player '+(d.i+1);document.body.style.background=d.full?'':COL[d.i]});
+  conn.on('close',()=>{$('info').textContent='Reconnecting…';setTimeout(join,1500)})};
+ peer.on('open',join);
+ peer.on('error',()=>$('info').textContent='Could not connect. Check the TV screen, then reload.');
+ setInterval(()=>conn?.open&&conn.send({x,y,a}),40);
+ const move=e=>{if(e.pointerId!==sid)return;const r=$('stick').getBoundingClientRect();
+  x=(e.clientX-r.left-100)/70;y=(e.clientY-r.top-100)/70;const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}
+  $('knob').style.transform=`translate(${x*60}px,${y*60}px)`};
+ $('stick').onpointerdown=e=>{sid=e.pointerId;$('stick').setPointerCapture(sid);full();awake();move(e)};
+ $('stick').onpointermove=move;
+ $('stick').onpointerup=$('stick').onpointercancel=()=>{sid=null;x=y=0;$('knob').style.transform=''};
+ $('act').onpointerdown=e=>{$('act').setPointerCapture(e.pointerId);a=1;awake()};
+ $('act').onpointerup=$('act').onpointercancel=()=>a=0;
+}
+
+/* TV screen */
+const g=$('c').getContext('2d'),P=[];
+let mode=-1,pick=0,msg='',wait=0,shots=[],food=[];
+$('hostBtn').onclick=()=>{
+ full();awake();$('home').hidden=true;$('c').hidden=false;$('qr').hidden=false;
+ const code=Math.random().toString(36).slice(2,6),url=location.origin+location.pathname+'?room='+code;
+ new QRCode($('qr'),{text:url,width:150,height:150});$('qr').append('Scan to join');
+ const peer=new Peer(PRE+code);
+ peer.on('error',e=>msg='Connection problem: '+e.type+'. Reload.');
+ peer.on('connection',c=>{let p;
+  c.on('open',()=>{let i=0;while(P[i])i++;if(i>3){c.send({full:1});return}
+   p=P[i]={i,c,x:0,y:0,a:0,was:0,sx:0,seen:Date.now()};c.send({i});spawn(p)});
+  c.on('data',d=>{if(p){p.x=+d.x||0;p.y=+d.y||0;p.a=d.a;p.seen=Date.now()}});
+  c.on('close',()=>{if(p&&P[p.i]===p)delete P[p.i]})});
+ let last=performance.now();
+ requestAnimationFrame(function loop(t){const dt=Math.min((t-last)/1000,.05);last=t;step(dt);draw();requestAnimationFrame(loop)});
+};
+const players=()=>P.filter(Boolean);
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const WALLS=[[300,160,40,160],[940,400,40,160],[540,340,200,40],[600,100,80,80],[600,540,80,80]];
+const inWall=(x,y,r)=>WALLS.some(w=>x>w[0]-r&&x<w[0]+w[2]+r&&y>w[1]-r&&y<w[1]+w[3]+r);
+
+function spawn(p){
+ p.dead=0;p.cool=0;p.h=0;p.trail=[];p.len=30;p.boost=1;
+ if(mode==1){p.px=640;p.py=600+p.i*25;p.turn=0;p.h=Math.PI}
+ else{p.px=[100,1180,100,1180][p.i];p.py=[100,620,620,100][p.i];p.h=p.px<640?0:Math.PI}
+}
+function start(m){mode=m;shots=[];food=[];wait=0;msg='';$('qr').hidden=m>=0;players().forEach(p=>{p.score=0;spawn(p)})}
+function win(p){msg='Player '+(p.i+1)+' wins!';wait=4}
+
+function step(dt){
+ players().forEach(p=>{if(Date.now()-p.seen>6000){delete P[p.i];p.c.close()}});
+ if(mode<0){players().forEach(p=>{
+   const s=p.x>.6?1:p.x<-.6?-1:0;if(s&&s!=p.sx)pick=(pick+s+3)%3;p.sx=s;
+   if(p.a&&!p.was)start(pick);p.was=p.a});return}
+ if(wait>0){if((wait-=dt)<=0){start(-1)}return}
+ if(!players().length){start(-1);return}
+ if(mode==2)while(food.length<8)food.push([rnd(40,1240),rnd(40,680)]);
+ for(const p of players()){
+  if(p.dead>0){if((p.dead-=dt)<=0)spawn(p);continue}
+  const m=Math.hypot(p.x,p.y);
+  if(m>.25){let d=Math.atan2(p.y,p.x)-p.h;d=Math.atan2(Math.sin(d),Math.cos(d));const max=(mode==2?3.5:5)*dt;p.h+=Math.max(-max,Math.min(max,d))}
+  p.cool-=dt;
+  if(mode==0){
+   const nx=p.px+Math.cos(p.h)*170*m*dt,ny=p.py+Math.sin(p.h)*170*m*dt;
+   if(!inWall(nx,p.py,18))p.px=Math.max(18,Math.min(1262,nx));
+   if(!inWall(p.px,ny,18))p.py=Math.max(18,Math.min(702,ny));
+   if(p.a&&p.cool<=0){p.cool=.6;shots.push({x:p.px,y:p.py,vx:Math.cos(p.h)*480,vy:Math.sin(p.h)*480,o:p,t:2,b:1})}
+  }else{
+   const boost=p.a&&p.boost>0;p.boost=Math.max(0,Math.min(1,p.boost+(boost?-dt:dt*.2)));
+   let v=(mode==1?260*m:150)*(boost?1.7:1);
+   const ox=p.px,oy=p.py;p.px+=Math.cos(p.h)*v*dt;p.py+=Math.sin(p.h)*v*dt;
+   if(mode==1){
+    let dx=(p.px-640)/560,dy=(p.py-360)/310,r=Math.hypot(dx,dy),c=Math.max(.55,Math.min(1,r));
+    if(c!=r){p.px=640+dx/r*c*560;p.py=360+dy/r*c*310;p.px=(p.px+ox)/2;p.py=(p.py+oy)/2}
+    let d=Math.atan2(p.py-360,p.px-640)-Math.atan2(oy-360,ox-640);
+    p.turn+=Math.atan2(Math.sin(d),Math.cos(d));p.score=Math.max(0,Math.floor(p.turn/TAU));
+    if(p.score>=3)return win(p);
+   }else{
+    p.trail.push([p.px,p.py]);while(p.trail.length>p.len)p.trail.shift();
+    food=food.filter(f=>{if(Math.hypot(f[0]-p.px,f[1]-p.py)>20)return true;p.len+=8;p.score++;return false});
+    if(p.score>=15)return win(p);
+    const hit=p.px<8||p.px>1272||p.py<8||p.py>712||players().some(q=>q!=p&&!(q.dead>0)&&q.trail.some(s=>Math.hypot(s[0]-p.px,s[1]-p.py)<13));
+    if(hit){p.dead=2;p.trail=[];p.score=Math.max(0,p.score-2)}
+   }
+  }
+ }
+ for(const s of shots){
+  s.t-=dt;let nx=s.x+s.vx*dt,ny=s.y+s.vy*dt;
+  const bx=nx<0||nx>W||inWall(nx,s.y,4),by=ny<0||ny>H||inWall(s.x,ny,4);
+  if(bx||by){if(!s.b--)s.t=0;if(bx)s.vx*=-1;if(by)s.vy*=-1}else{s.x=nx;s.y=ny}
+  for(const p of players())if(s.t>0&&p!=s.o&&!(p.dead>0)&&Math.hypot(p.px-s.x,p.py-s.y)<22){s.t=0;p.dead=2;if(++s.o.score>=5)win(s.o)}
+ }
+ shots=shots.filter(s=>s.t>0);
+}
+
+function text(s,x,y,size=32,col='#fff'){g.fillStyle=col;g.font=`800 ${size}px system-ui`;g.textAlign='center';g.fillText(s,x,y)}
+function disc(x,y,r,col){g.fillStyle=col;g.beginPath();g.arc(x,y,r,0,TAU);g.fill()}
+function draw(){
+ g.fillStyle='#14213d';g.fillRect(0,0,W,H);
+ if(mode<0){
+  text('Couch Arcade',640,130,80,'#fca311');
+  NAMES.forEach((n,i)=>{g.fillStyle=i==pick?'#fca311':'#29406e';g.fillRect(130+i*350,250,320,150);text(n,290+i*350,338,40,i==pick?'#14213d':'#fff')});
+  text('Move the stick to choose, press GO to start',640,470,30);
+  players().forEach(p=>text('Player '+(p.i+1)+' ready',250+p.i*220,560,30,COL[p.i]));
+  text(msg,640,680);return}
+ if(mode==0){g.fillStyle='#8d99ae';WALLS.forEach(w=>g.fillRect(...w))}
+ if(mode==1){
+  const oval=(rx,ry,c)=>{g.fillStyle=c;g.beginPath();g.ellipse(640,360,rx,ry,0,0,TAU);g.fill()};
+  oval(575,325,'#555b6e');oval(300,165,'#14213d');g.fillStyle='#fff';g.fillRect(636,525,8,160);
+  text('3 laps, drive left from the line',640,370,28)}
+ if(mode==2)food.forEach(f=>disc(f[0],f[1],7,'#fff'));
+ shots.forEach(s=>disc(s.x,s.y,6,COL[s.o.i]));
+ players().forEach(p=>{
+  text('P'+(p.i+1)+': '+p.score,200+p.i*290,34,28,COL[p.i]);
+  if(p.dead>0)return;
+  if(mode==2)p.trail.forEach(s=>disc(s[0],s[1],9,COL[p.i]));
+  g.save();g.translate(p.px,p.py);g.rotate(p.h);g.fillStyle=COL[p.i];
+  if(mode==0){g.fillRect(-18,-15,36,30);g.fillStyle='#fff';g.fillRect(0,-4,28,8)}
+  else if(mode==1){g.fillRect(-18,-10,36,20);g.fillStyle='#fff';g.fillRect(6,-7,6,14)}
+  else disc(0,0,13,COL[p.i]);
+  g.restore();text(p.i+1,p.px,p.py+7,20,'#14213d')});
+ text(msg,640,360,70);
+}
+</script>
