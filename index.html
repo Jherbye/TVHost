@@ -95,16 +95,27 @@ $('hostBtn').onclick=()=>{
  requestAnimationFrame(function loop(t){const dt=Math.min((t-last)/1000,.05);last=t;T+=dt;step(dt);draw();requestAnimationFrame(loop)});
 };
 
-const WALLS=[[290,150,50,170],[940,400,50,170],[540,335,200,50],[600,90,80,90],[600,540,80,90]];
+let WALLS=[],bg='',K=[0,0,.55],WW=1280,WH=720;
+function gen(n){WALLS=[];for(let i=0;i<900&&WALLS.length<n;i++){
+ const flat=Math.random()<.5,L=rnd(90,260),S=rnd(40,65),w=flat?L:S,h=flat?S:L,x=rnd(70,WW-70-w),y=rnd(70,WH-70-h);
+ if((x<330||x+w>WW-330)&&(y<200||y+h>WH-200))continue;
+ if(WALLS.some(q=>x<q[0]+q[2]+80&&x+w+80>q[0]&&y<q[1]+q[3]+80&&y+h+80>q[1]))continue;
+ WALLS.push([x,y,w,h])}}
+const wob=a=>.94+.04*Math.sin(2*a+K[0])+.03*Math.sin(3*a+K[1]);
+function ring(k,c,fill,w){g.beginPath();for(let i=0;i<=90;i++){const a=i/90*TAU,m=wob(a)*k;g.lineTo(640+Math.cos(a)*560*m,360+Math.sin(a)*310*m)}
+ if(fill){g.fillStyle=c;g.fill()}else{g.strokeStyle=c;g.lineWidth=w;g.stroke()}}
 const inWall=(x,y,r)=>WALLS.some(w=>x>w[0]-r&&x<w[0]+w[2]+r&&y>w[1]-r&&y<w[1]+w[3]+r);
 function spawn(p){p.out=0;p.ghost=0;
  Object.assign(p,{dead:0,cool:0,h:0,trail:[],len:25,boost:1,safe:2,triple:0,v:0,turn:0});
- if(mode==1){p.px=650;p.py=565+p.i*30;p.h=Math.PI}
- else{p.px=[100,1180,100,1180][p.i];p.py=[110,610,610,110][p.i];p.h=p.px<640?0:Math.PI}
+ if(mode==1){p.px=650;p.py=360+310*wob(Math.PI/2)*(K[2]+(p.i+.5)*(1-K[2])/4);p.h=Math.PI}
+ else{p.px=[100,WW-100,100,WW-100][p.i];p.py=[110,WH-110,WH-110,110][p.i];p.h=p.px<WW/2?0:Math.PI}
 }
 function start(m){
  if(m==5&&all().length<2){banner='Ghost Tag needs 2 players';return}
  if(m<0){const l=all();boss=l.length?l[Math.random()*l.length|0].i:-1}mode=m;shots=[];food=[];fx=[];star=null;starIn=6;wait=0;banner='';count=m<0?0:3.5;$('qr').hidden=m>=0;
+ WW=m==0?1920:1280;WH=m==0?1080:720;K=[rnd(0,TAU),rnd(0,TAU),rnd(.5,.62)];
+ bg=(m==0?['#8a6f4d','#4f7942','#6b7a99','#8c4a3c']:m==1?['#2d8a4e','#b98b4a','#5b8fb9']:['#161b45','#0f2b2a','#2b1030','#24143c'])[Math.random()*(m==0?4:m==1?3:4)|0];
+ gen(m==0?16:m==2?6:m==5?7:0);
  all().forEach(p=>{p.score=0;p.was=1;spawn(p)});
  if(m==3){obs=[];dist=0;all().forEach(p=>{p.px=200+p.i*80;p.py=580;p.vy=0;p.jumps=2})}
  if(m==4){build();all().forEach(p=>{p.px=[40,1240,1240,40][p.i];p.py=[40,680,40,680][p.i]})}
@@ -181,8 +192,8 @@ function step(dt){
  if(wait>0){if((wait-=dt)<=0)start(-1);return}
  if(count>0){const b=Math.ceil(count);count-=dt;if(Math.ceil(count)<b)beep(count>0?440:880,.2);if(count>.5)return}
  if(mode>2)return party(dt);
- if(mode==2){while(food.length<10)food.push({x:rnd(60,1220),y:rnd(80,660),v:Math.random()<.12?3:1})}
- if(mode==0&&!star&&(starIn-=dt)<0)star={x:640,y:260};
+ if(mode==2){while(food.length<10){const x=rnd(60,1220),y=rnd(80,660);if(!inWall(x,y,20))food.push({x,y,v:Math.random()<.12?3:1})}}
+ if(mode==0&&!star&&(starIn-=dt)<0){const x=rnd(300,WW-300),y=rnd(200,WH-200);if(!inWall(x,y,30))star={x,y}}
  for(const p of all()){
   if(p.dead>0){if((p.dead-=dt)<=0)spawn(p);continue}
   p.safe-=dt;p.cool-=dt;p.triple-=dt;
@@ -190,11 +201,11 @@ function step(dt){
   if(m){let d=Math.atan2(p.y,p.x)-p.h;d=Math.atan2(Math.sin(d),Math.cos(d));const k=[6,4.5,4][mode]*dt;p.h+=Math.max(-k,Math.min(k,d))}
   const c=Math.cos(p.h),s=Math.sin(p.h);
   if(mode==0){
-   const nx=p.px+c*190*m*dt,ny=p.py+s*190*m*dt;
-   if(!inWall(nx,p.py,18))p.px=Math.max(20,Math.min(1260,nx));
-   if(!inWall(p.px,ny,18))p.py=Math.max(20,Math.min(700,ny));
+   const nx=p.px+c*240*m*dt,ny=p.py+s*240*m*dt;
+   if(!inWall(nx,p.py,18))p.px=Math.max(20,Math.min(WW-20,nx));
+   if(!inWall(p.px,ny,18))p.py=Math.max(20,Math.min(WH-20,ny));
    if(p.a&&p.cool<=0){p.cool=.55;beep(320,.1);
-    for(const o of p.triple>0?[-.22,0,.22]:[0])shots.push({x:p.px,y:p.py,vx:Math.cos(p.h+o)*520,vy:Math.sin(p.h+o)*520,o:p,t:2,b:1})}
+    for(const o of p.triple>0?[-.22,0,.22]:[0])shots.push({x:p.px,y:p.py,vx:Math.cos(p.h+o)*520,vy:Math.sin(p.h+o)*520,o:p,t:3,b:1})}
    if(star&&Math.hypot(star.x-p.px,star.y-p.py)<30){p.triple=8;star=null;starIn=10;beep(1200,.3,'triangle')}
    continue}
   const boost=p.a&&p.boost>.02;p.boost=Math.max(0,Math.min(1,p.boost+(boost?-.7:.2)*dt));
@@ -202,7 +213,7 @@ function step(dt){
   const ox=p.px,oy=p.py;
   if(mode==1){
    p.v+=((boost?430:270*m)-p.v)*Math.min(1,3*dt);p.px+=c*p.v*dt;p.py+=s*p.v*dt;
-   const dx=(p.px-640)/560,dy=(p.py-360)/310,r=Math.hypot(dx,dy),q=Math.max(.56,Math.min(1,r));
+   const dx=(p.px-640)/560,dy=(p.py-360)/310,r=Math.hypot(dx,dy),k=wob(Math.atan2(dy,dx)),q=Math.max(k*(K[2]+.02),Math.min(k*.98,r));
    if(q!=r){p.px=640+dx/r*q*560;p.py=360+dy/r*q*310;p.v*=.93}
    for(const o of all())if(o!=p){const ex=p.px-o.px,ey=p.py-o.py,d=Math.hypot(ex,ey);if(d>0&&d<26){p.px+=ex/d*3;p.py+=ey/d*3}}
    const d=Math.atan2(p.py-360,p.px-640)-Math.atan2(oy-360,ox-640);p.turn+=Math.atan2(Math.sin(d),Math.cos(d));
@@ -213,11 +224,11 @@ function step(dt){
    p.trail.push([p.px,p.py]);while(p.trail.length>p.len)p.trail.shift();
    food=food.filter(f=>{if(Math.hypot(f.x-p.px,f.y-p.py)>22)return true;p.len+=6*f.v;p.score+=f.v;burst(f.x,f.y,f.v>1?'#ffd700':'#fff',10,150);beep(600+p.score*25,.08);return false});
    if(p.score>=20)return win(p);
-   if(p.px<14||p.px>1266||p.py<14||p.py>706||(p.safe<=0&&all().some(q=>q!=p&&q.trail.some(t=>Math.hypot(t[0]-p.px,t[1]-p.py)<15)))){kill(p);p.score=Math.max(0,p.score-2)}
+   if(p.px<14||p.px>1266||p.py<14||p.py>706||inWall(p.px,p.py,12)||(p.safe<=0&&all().some(q=>q!=p&&q.trail.some(t=>Math.hypot(t[0]-p.px,t[1]-p.py)<15)))){kill(p);p.score=Math.max(0,p.score-2)}
   }
  }
  for(const b of shots){
-  b.t-=dt;const nx=b.x+b.vx*dt,ny=b.y+b.vy*dt,bx=nx<0||nx>1280||inWall(nx,b.y,5),by=ny<0||ny>720||inWall(b.x,ny,5);
+  b.t-=dt;const nx=b.x+b.vx*dt,ny=b.y+b.vy*dt,bx=nx<0||nx>WW||inWall(nx,b.y,5),by=ny<0||ny>WH||inWall(b.x,ny,5);
   if(bx||by){if(!b.b--)b.t=0;if(bx)b.vx*=-1;if(by)b.vy*=-1;burst(b.x,b.y,'#fff',5,90)}else{b.x=nx;b.y=ny}
   for(const p of all())if(b.t>0&&p!=b.o&&p.dead<=0&&p.safe<=0&&Math.hypot(p.px-b.x,p.py-b.y)<24){b.t=0;kill(p);if(++b.o.score>=5)return win(b.o)}
  }
@@ -235,7 +246,7 @@ function head(c){disc(0,0,15,c,16);disc(5,-6,4,'#fff');disc(5,6,4,'#fff');disc(7
 
 function draw(){
  g.save();
- g.fillStyle=['#8a6f4d','#2d8a4e','#161b45','#241650','#0f1a3a','#160f2e'][mode]||'#24155c';g.fillRect(0,0,1280,720);
+ g.fillStyle=mode<0?'#24155c':mode==3?'#241650':bg;g.fillRect(0,0,1280,720);
  g.translate(rnd(-shake,shake),rnd(-shake,shake));
  if(mode<0){
   for(let i=0;i<60;i++)disc((i*211+T*(10+i%5*6))%1300,(i*137)%720,2+i%3,'#ffffff30');
@@ -248,18 +259,19 @@ function draw(){
   text(P[boss]?NAME[boss]+' chooses this round':'Scan the QR code to join',640,600,34,P[boss]?COL[boss]:'#ffca3a');
   all().forEach(p=>{box(170+p.i*240,620,220,48,24,COL[p.i]);text(NAME[p.i]+' is in',280+p.i*240,654,26)});
   text(banner,640,695,26);g.restore();return}
+ g.save();if(mode==0)g.scale(2/3,2/3);
  if(mode==0){
-  for(let x=0;x<1280;x+=80)for(let y=0;y<720;y+=80)if((x+y)/80%2){g.fillStyle='#0000000d';g.fillRect(x,y,80,80)}
+  for(let x=0;x<WW;x+=80)for(let y=0;y<WH;y+=80)if((x+y)/80%2){g.fillStyle='#0000000d';g.fillRect(x,y,80,80)}
   WALLS.forEach(w=>{box(w[0]+6,w[1]+10,w[2],w[3],10,'#0005');box(...w,10,'#b8b8c8');box(w[0]+7,w[1]+7,w[2]-14,w[3]-14,6,'#8d8da6')});
   if(star)text('★',star.x,star.y+18,54+Math.sin(T*8)*6,'#ffd700')}
  if(mode==1){
-  oval(585,335,'#eee');g.setLineDash([30,30]);oval(585,335,'#e63946',14);g.setLineDash([]);
-  oval(575,325,'#555a6b');oval(297,159,'#eee');oval(290,153,'#2d8a4e');
-  g.setLineDash([24,24]);oval(440,238,'#fff8',4);g.setLineDash([]);
-  for(let i=0;i<22;i++)for(let j=0;j<3;j++){g.fillStyle=(i+j)%2?'#111':'#fff';g.fillRect(625+j*8,520+i*7.5,8,8)}
-  text('‹ ‹ ‹  drive this way',640,480,26);text('3 laps',640,375,56,'#ffca3a')}
+  ring(1.04,'#eee',1);g.setLineDash([30,30]);ring(1.04,'#e63946',0,14);g.setLineDash([]);
+  ring(1.015,'#555a6b',1);ring(K[2],bg,1);ring(K[2],'#eee',0,10);
+  {const k=310*wob(Math.PI/2),y0=360+k*K[2],n=(k*(1-K[2]))/8;for(let i=0;i<n;i++)for(let j=0;j<3;j++){g.fillStyle=(i+j)%2?'#111':'#fff';g.fillRect(625+j*8,y0+i*8,8,8)}}
+  text('‹ ‹ ‹  drive this way',640,440,26);text('3 laps',640,375,56,'#ffca3a')}
  if(mode==2){g.strokeStyle='#ffffff12';g.lineWidth=2;g.beginPath();for(let x=0;x<=1280;x+=64){g.moveTo(x,0);g.lineTo(x,720)}for(let y=0;y<=720;y+=64){g.moveTo(0,y);g.lineTo(1280,y)}g.stroke();
   g.strokeStyle='#f72585';g.lineWidth=10;g.strokeRect(5,5,1270,710);
+  WALLS.forEach(w=>box(...w,18,'#7b6d8d'));
   food.forEach(f=>disc(f.x,f.y,(f.v>1?12:7)+Math.sin(T*6+f.x),f.v>1?'#ffd700':'#f72585',18))}
  if(mode>2)drawParty();
  shots.forEach(b=>disc(b.x,b.y,7,'#fff3b0',16));
@@ -267,8 +279,9 @@ function draw(){
   if(mode==2)p.trail.forEach((t,i)=>disc(t[0],t[1],6+7*i/p.trail.length,i%8<4?COL[p.i]:COL[p.i]+'bb'));
   g.save();g.translate(p.px,p.py);disc(5,8,20,'#0004');g.rotate(p.h);[tank,kart,head][mode](COL[p.i]);g.restore();
   if(p.safe>0){g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.arc(p.px,p.py,30,T*5,T*5+4.5);g.stroke()}
-  text(NAME[p.i],p.px,p.py-30,18,COL[p.i])});
+  text(NAME[p.i],p.px,p.py-30,mode==0?28:18,COL[p.i])});
  fx.forEach(f=>disc(f.x,f.y,f.r*Math.min(1,f.t*2),f.c));
+ g.restore();
  all().forEach(p=>{box(120+p.i*270,10,230,46,23,'#120b30cc');disc(145+p.i*270,33,12,COL[p.i]);
   text(NAME[p.i]+(mode>3?'':'  '+p.score)+['/5',' of 3 laps','/20',' m','',p.ghost?' ghost':p.out?' caught':''][mode],248+p.i*270,42,24)});
  if(count>0)text(count>.5?Math.ceil(count-.5):'GO!',640,400,160,'#ffca3a');
